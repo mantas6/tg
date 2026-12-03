@@ -93,7 +93,7 @@ Before touching the store, `add`, `mod`, `del` and `cut` best-effort pull
 today's changes from Toggl (the same pull a bare `tg pull` runs), so the overlap
 check, entry numbers and "last entry" reflect edits made elsewhere. Offline it
 is skipped; a failed pull prints a warning and the command carries on with the
-local state.
+local state. Pass `--no-pull` to skip it (the push afterwards still happens).
 
 Time is exclusive: `add` refuses a span that overlaps an entry you already
 tracked and reports the conflict instead of recording it. Back-to-back entries

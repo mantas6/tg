@@ -123,6 +123,7 @@ _tg() {
             '--date[the day the entry belongs to; today or later]:date (YYYY-MM-DD):' \
             '-1[use the first match on an ambiguous fragment]' \
             '--first[use the first match on an ambiguous fragment (alias of -1)]' \
+            '--no-pull[skip pulling from Toggl before the edit]' \
             '1:timesign:' \
             '*:task fragment:__tg_tasks'
           ;;
@@ -137,14 +138,16 @@ _tg() {
             '--desc[new entry description]:description:' \
             '--description[new entry description (alias of --desc)]:description:' \
             '--date[the day whose entry is edited; today or later]:date (YYYY-MM-DD):' \
+            '--no-pull[skip pulling from Toggl before the edit]' \
             '1:entry number or timesign (9-10:30, +30, -30):' \
             '2:entry number or timesign (9-10:30, +30, -30):'
           ;;
         del)
-          _arguments '1:entry number from tg ls:'
+          _arguments '--no-pull[skip pulling from Toggl before the edit]' '1:entry number from tg ls:'
           ;;
         cut)
-          _arguments '1:entry number from tg ls (default: the last entry):'
+          _arguments '--no-pull[skip pulling from Toggl before the edit]' \
+            '1:entry number from tg ls (default: the last entry):'
           ;;
         current|status|push)
           _arguments '--json[emit JSON]'

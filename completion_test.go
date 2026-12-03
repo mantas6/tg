@@ -162,6 +162,31 @@ func TestCompletionOffersDateFlag(t *testing.T) {
 	}
 }
 
+// TestCompletionOffersNoPullFlag pins --no-pull to the commands that pull
+// before editing (`add`/`mod`/`del`/`cut`) and to nothing else.
+func TestCompletionOffersNoPullFlag(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	if err := cmdCompletion(&buf, "zsh"); err != nil {
+		t.Fatalf("completion: %v", err)
+	}
+	blocks := completionBlocks(buf.String())
+	for _, cmd := range []string{"add", "mod", "del", "cut"} {
+		block, ok := blocks[cmd]
+		if !ok {
+			t.Fatalf("completion script has no %q block", cmd)
+		}
+		if !strings.Contains(block, "'--no-pull[") {
+			t.Errorf("%s block missing --no-pull:\n%s", cmd, block)
+		}
+	}
+	for _, cmd := range []string{"pull", "push", "total", "update", "tasks"} {
+		if strings.Contains(blocks[cmd], "--no-pull") {
+			t.Errorf("%s does not take --no-pull, it should not offer one:\n%s", cmd, blocks[cmd])
+		}
+	}
+}
+
 // TestCompletionOffersNoTodayFlag pins -n/--no-today to `tg daily`, the one
 // command that can drop today from its listing, and to nothing else: `update`
 // spells -n differently (its --days alias), so no other block may offer the

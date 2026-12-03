@@ -3224,6 +3224,51 @@ func TestModFlagRegistration(t *testing.T) {
 	}
 }
 
+// TestNoPullFlag pins --no-pull on `add` and `mod`: it is a boolean, may sit
+// anywhere among the positionals, and on `mod` does not swallow a negative
+// timesign next to it (a value-less flag consumes nothing).
+func TestNoPullFlag(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cmd     string
+		args    []string
+		wantPos []string
+		want    bool
+	}{
+		{cmd: "add", args: []string{"9-10", "login"}, wantPos: []string{"9-10", "login"}},
+		{cmd: "add", args: []string{"9-10", "login", "--no-pull"}, wantPos: []string{"9-10", "login"}, want: true},
+		{cmd: "add", args: []string{"--no-pull", "9-10", "login"}, wantPos: []string{"9-10", "login"}, want: true},
+		{cmd: "mod", args: []string{"2", "+:30"}, wantPos: []string{"2", "+:30"}},
+		{cmd: "mod", args: []string{"--no-pull", "-30"}, wantPos: []string{"-30"}, want: true},
+		{cmd: "mod", args: []string{"-30", "--no-pull"}, wantPos: []string{"-30"}, want: true},
+		{cmd: "mod", args: []string{"2", "--no-pull", "+:30"}, wantPos: []string{"2", "+:30"}, want: true},
+	} {
+		t.Run(tc.cmd+" "+fmt.Sprint(tc.args), func(t *testing.T) {
+			t.Parallel()
+			fs := flag.NewFlagSet(tc.cmd, flag.ContinueOnError)
+			fs.SetOutput(io.Discard)
+			var noPull *bool
+			if tc.cmd == "add" {
+				noPull = &bindAddFlags(fs).noPull
+			} else {
+				noPull = &bindModFlags(fs).noPull
+			}
+			args, negative := splitNegativeTimesigns(fs, tc.args)
+			rest, err := parseArgsAndFlags(fs, args)
+			if err != nil {
+				t.Fatalf("parse %v: %v", tc.args, err)
+			}
+			rest = append(rest, negative...)
+			if strings.Join(rest, ",") != strings.Join(tc.wantPos, ",") {
+				t.Errorf("positional = %q, want %q", rest, tc.wantPos)
+			}
+			if *noPull != tc.want {
+				t.Errorf("noPull = %v, want %v", *noPull, tc.want)
+			}
+		})
+	}
+}
+
 // TestResolveDateFlag tables what `add`/`mod`'s --date resolves to: absent, or
 // naming now's own day, it is exactly now, so the flagless behavior is
 // untouched; a later day resolves to that day's LAST second, the anchor that

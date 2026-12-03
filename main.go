@@ -123,7 +123,9 @@ func runAdd(ctx context.Context, args []string) error {
 		// Pulled before anything reads the store: the overlap guard, the
 		// catalog the fragment resolves against and the day a bare duration
 		// continues from should all reflect Toggl (see bestEffortPull).
-		env.bestEffortPull()
+		if !f.noPull {
+			env.bestEffortPull()
+		}
 		projectID, err := env.scopedProjectID()
 		if err != nil {
 			return err
@@ -170,19 +172,24 @@ func runMod(ctx context.Context, args []string) error {
 		// Pulled before the entry number is resolved, so it addresses the
 		// same per-day numbering Toggl's current state gives (see
 		// bestEffortPull).
-		env.bestEffortPull()
+		if !f.noPull {
+			env.bestEffortPull()
+		}
 		return cmdMod(env.on(day), ref, timesign, f.desc, setDesc)
 	})
 }
 
 func runDel(ctx context.Context, args []string) error {
 	fs := newFlagSet("del")
-	if err := fs.Parse(args); err != nil {
+	var noPull bool
+	bindNoPullFlag(fs, &noPull)
+	// The flag may follow the entry number (`tg del 3 --no-pull`).
+	rest, err := parseArgsAndFlags(fs, args)
+	if err != nil {
 		return err
 	}
-	rest := fs.Args()
 	if len(rest) != 1 {
-		return errors.New("usage: tg del <entry-number>")
+		return errors.New("usage: tg del <entry-number> [--no-pull]")
 	}
 	ref, err := parseEntryRef(rest[0])
 	if err != nil {
@@ -191,31 +198,38 @@ func runDel(ctx context.Context, args []string) error {
 	return withEnv(ctx, func(env *cmdEnv) error {
 		// Pulled first so the number addresses Toggl's current state (see
 		// bestEffortPull).
-		env.bestEffortPull()
+		if !noPull {
+			env.bestEffortPull()
+		}
 		return cmdDel(env, ref)
 	})
 }
 
 func runCut(ctx context.Context, args []string) error {
 	fs := newFlagSet("cut")
-	if err := fs.Parse(args); err != nil {
+	var noPull bool
+	bindNoPullFlag(fs, &noPull)
+	// The flag may follow the entry number (`tg cut 3 --no-pull`).
+	rest, err := parseArgsAndFlags(fs, args)
+	if err != nil {
 		return err
 	}
 	ref := 0
-	switch rest := fs.Args(); len(rest) {
+	switch len(rest) {
 	case 0:
 	case 1:
-		var err error
 		if ref, err = parseEntryRef(rest[0]); err != nil {
 			return err
 		}
 	default:
-		return errors.New("usage: tg cut [entry-number]")
+		return errors.New("usage: tg cut [entry-number] [--no-pull]")
 	}
 	return withEnv(ctx, func(env *cmdEnv) error {
 		// Pulled first so the entry (numbered or last) is resolved against
 		// Toggl's current state (see bestEffortPull).
-		env.bestEffortPull()
+		if !noPull {
+			env.bestEffortPull()
+		}
 		return cmdCut(env, ref)
 	})
 }
@@ -605,6 +619,15 @@ func bindDateFlag(fs *flag.FlagSet, date *string) {
 		"the day the entry belongs to (YYYY-MM-DD); today or later, default today")
 }
 
+// bindNoPullFlag binds --no-pull, shared by the commands that edit entries
+// (`add`/`mod`/`del`/`cut`): it skips the best-effort pull they otherwise run
+// before touching the store (see cmdEnv.bestEffortPull), for when the round
+// trip is unwanted — a slow network, or the local state is known to be
+// current. The push after the edit is unaffected.
+func bindNoPullFlag(fs *flag.FlagSet, noPull *bool) {
+	fs.BoolVar(noPull, "no-pull", false, "skip pulling today's changes from Toggl before the edit")
+}
+
 // resolveDateFlag turns `add`'s and `mod`'s --date value into the instant the
 // command reckons its calendar day by (see cmdEnv.day):
 //
@@ -658,6 +681,8 @@ type addFlags struct {
 	// date is the day the entry belongs to (--date DATE), empty for today;
 	// see resolveDateFlag.
 	date string
+	// noPull skips the pull before the edit (--no-pull); see bindNoPullFlag.
+	noPull bool
 }
 
 func bindAddFlags(fs *flag.FlagSet) *addFlags {
@@ -667,6 +692,7 @@ func bindAddFlags(fs *flag.FlagSet) *addFlags {
 	bindDescFlag(fs, &f.desc, "entry description")
 	bindFirstFlag(fs, &f.first, "task or project")
 	bindDateFlag(fs, &f.date)
+	bindNoPullFlag(fs, &f.noPull)
 	return f
 }
 
@@ -684,6 +710,8 @@ type modFlags struct {
 	// date is the day whose entry is edited (--date DATE), empty for today;
 	// see resolveDateFlag.
 	date string
+	// noPull skips the pull before the edit (--no-pull); see bindNoPullFlag.
+	noPull bool
 }
 
 func bindModFlags(fs *flag.FlagSet) *modFlags {
@@ -693,6 +721,7 @@ func bindModFlags(fs *flag.FlagSet) *modFlags {
 	// separately (see descWasSet).
 	bindDescFlag(fs, &f.desc, "new entry description")
 	bindDateFlag(fs, &f.date)
+	bindNoPullFlag(fs, &f.noPull)
 	return f
 }
 
@@ -1128,12 +1157,13 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "commands:")
 	fmt.Fprintln(w, "  auth [token]              verify a Toggl API token and store config")
 	fmt.Fprintln(w, "  add <timesign> [project] <task>  add a finished entry")
-	fmt.Fprintln(w, "                            [--desc TEXT] [--date DATE] [-1]")
+	fmt.Fprintln(w, "                            [--desc TEXT] [--date DATE] [-1] [--no-pull]")
 	fmt.Fprintln(w, "  mod [num] [timesign]      retime/rename an entry (default: last), e.g.")
 	fmt.Fprintln(w, "                            +30 / -30 minutes  [--desc TEXT] [--date DATE]")
-	fmt.Fprintln(w, "  del <num>                 delete the entry numbered by `tg ls`")
+	fmt.Fprintln(w, "                            [--no-pull]")
+	fmt.Fprintln(w, "  del <num>                 delete the entry numbered by `tg ls`  [--no-pull]")
 	fmt.Fprintln(w, "  cut [num]                 end an entry (default: last) at the nearest")
-	fmt.Fprintln(w, "                            5m mark (at least 5m long)")
+	fmt.Fprintln(w, "                            5m mark (at least 5m long)  [--no-pull]")
 	fmt.Fprintln(w, "  current | status          last entry, gap, day total        [--json]")
 	fmt.Fprintln(w, "  today   | list | ls       show today's entries     [--days N] [--json]")
 	fmt.Fprintln(w, "  daily                     this month's time per day and overtime")
@@ -1182,7 +1212,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "      `--first`) takes the first candidate instead, which is how two")
 	fmt.Fprintln(w, "      tasks sharing a name in different projects are told apart.")
 	fmt.Fprintln(w, "sync: run `tg pull` then `tg push` for correct last-writer-wins;")
-	fmt.Fprintln(w, "      `add`/`mod`/`del`/`cut` pull today's changes first, push after.")
+	fmt.Fprintln(w, "      `add`/`mod`/`del`/`cut` pull today's changes first (skip with")
+	fmt.Fprintln(w, "      `--no-pull`), and push after.")
 	fmt.Fprintln(w, "env:  TOGGL_PROJECT_ID scopes `add`/`tasks`/`grep`/`update` to one project")
 	fmt.Fprintln(w, "      (and sets the project on entries created by `add`). When it is")
 	fmt.Fprintln(w, "      unset, the project stored by `tg default` scopes them instead;")
