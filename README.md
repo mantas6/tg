@@ -324,10 +324,12 @@ Total: 2h30m
 
 Fragments are independent searches, so overlapping ones (`tg total write docs`)
 list the shared task under both headers; the footer still counts it once, and so
-stays the tracked time for the range rather than the sum of the headers. Every
-fragment must find tracked time: one matching no cached task, or only tasks with
-nothing tracked in the range, fails the whole command instead of quietly
-dropping out of the report. `--json` adds a `fragments` array (each with its own
+stays the tracked time for the range rather than the sum of the headers. A
+fragment matching no cached task fails the whole command, so a typo is never
+mistaken for "no time"; one whose tasks have nothing tracked in the range is
+kept as an empty `0h00m` group instead, so a batch of tasks can be summed
+without weeding out the untracked ones. Only when no fragment has tracked time
+does `total` fail. `--json` adds a `fragments` array (each with its own
 `tasks` and `total_seconds`) next to the usual distinct `tasks` and
 `total_seconds`, and is unchanged for a single fragment.
 

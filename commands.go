@@ -676,10 +676,12 @@ type totalGroup struct {
 // own. Fragments are independent, so a task matched by two of them is listed
 // under both; the report's footer still counts it once (see renderTotals).
 //
-// Every fragment must resolve to tracked time: one matching no cached task, or
-// only tasks with nothing tracked in the range, fails the whole command rather
-// than being silently dropped from the report, exactly as a single fragment
-// always did.
+// A fragment matching no cached task fails the whole command, so a typo is
+// never mistaken for "no time". A fragment whose tasks have nothing tracked in
+// the range is different: among several fragments it is kept as an empty group
+// (its header reads 0h00m), so a batch of tasks can be summed without first
+// weeding out the untracked ones. Only when NO fragment has tracked time —
+// including the single-fragment case — is that an error.
 //
 // The window defaults to the last three months (see runTotal/resolveTotalSince)
 // and can be overridden with `--since` or narrowed to the current calendar
@@ -765,11 +767,14 @@ func cmdTotal(env *cmdEnv, first bool, fragments []string, projectID *int64, sin
 		for _, t := range matched {
 			keep[t.ID] = true
 		}
-		out := totalRowsFor(rows, byID, keep)
-		if len(out) == 0 {
-			return fmt.Errorf("no tracked time for %q in %s..%s", fragment, startDate, endDate)
+		groups = append(groups, totalGroup{Fragment: fragment, Rows: totalRowsFor(rows, byID, keep)})
+	}
+	if len(frags) > 0 && len(distinctTotalRows(groups)) == 0 {
+		quoted := make([]string, len(frags))
+		for i, f := range frags {
+			quoted[i] = fmt.Sprintf("%q", f)
 		}
-		groups = append(groups, totalGroup{Fragment: fragment, Rows: out})
+		return fmt.Errorf("no tracked time for %s in %s..%s", strings.Join(quoted, ", "), startDate, endDate)
 	}
 
 	if jsonOut {

@@ -4226,8 +4226,16 @@ func TestTotalCommand(t *testing.T) {
 			wantErr: `no task matches "nonexistent"`,
 		},
 		{
-			name: "one untracked fragment fails all", fragments: []string{"login", "payment"},
-			wantErr: `no tracked time for "payment"`,
+			// Among several fragments, one with nothing tracked is kept as an
+			// empty 0h00m group instead of failing the report, so a batch of
+			// tasks can be summed without weeding out the untracked ones.
+			name: "untracked fragment among several", fragments: []string{"login", "payment"},
+			want: []string{"login  1h15m", "  Fix login bug", "payment  0h00m", "Total: 1h15m"},
+		},
+		{
+			// With no fragment tracked at all there is nothing to report.
+			name: "every fragment untracked", fragments: []string{"fix", "payment"},
+			wantErr: `no tracked time for "fix", "payment"`,
 		},
 		{
 			// A row only the API named cannot be reached by a fragment:
