@@ -89,6 +89,11 @@ error pointing at the other two forms rather than guessing a start.
 `tg default`), stores the entry locally marked dirty, and best-effort pushes it
 to Toggl.
 
+Before touching the store, `add` and `mod` best-effort pull today's changes from
+Toggl (the same pull a bare `tg pull` runs), so the overlap check, entry numbers
+and "last entry" reflect edits made elsewhere. Offline it is skipped; a failed
+pull prints a warning and the command carries on with the local state.
+
 Time is exclusive: `add` refuses a span that overlaps an entry you already
 tracked and reports the conflict instead of recording it. Back-to-back entries
 are fine (one may start exactly when another ends); an entry still running in

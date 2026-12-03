@@ -120,6 +120,10 @@ func runAdd(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		// Pulled before anything reads the store: the overlap guard, the
+		// catalog the fragment resolves against and the day a bare duration
+		// continues from should all reflect Toggl (see bestEffortPull).
+		env.bestEffortPull()
 		projectID, err := env.scopedProjectID()
 		if err != nil {
 			return err
@@ -163,6 +167,10 @@ func runMod(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		// Pulled before the entry number is resolved, so it addresses the
+		// same per-day numbering Toggl's current state gives (see
+		// bestEffortPull).
+		env.bestEffortPull()
 		return cmdMod(env.on(day), ref, timesign, f.desc, setDesc)
 	})
 }
@@ -1163,7 +1171,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "      normally fails with the candidates listed. `-1` (alias")
 	fmt.Fprintln(w, "      `--first`) takes the first candidate instead, which is how two")
 	fmt.Fprintln(w, "      tasks sharing a name in different projects are told apart.")
-	fmt.Fprintln(w, "sync: run `tg pull` then `tg push` for correct last-writer-wins.")
+	fmt.Fprintln(w, "sync: run `tg pull` then `tg push` for correct last-writer-wins;")
+	fmt.Fprintln(w, "      `add` and `mod` pull today's changes first and push after.")
 	fmt.Fprintln(w, "env:  TOGGL_PROJECT_ID scopes `add`/`tasks`/`grep`/`update` to one project")
 	fmt.Fprintln(w, "      (and sets the project on entries created by `add`). When it is")
 	fmt.Fprintln(w, "      unset, the project stored by `tg default` scopes them instead;")

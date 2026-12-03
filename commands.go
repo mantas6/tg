@@ -150,6 +150,26 @@ func (e *cmdEnv) bestEffortPush() {
 	}
 }
 
+// bestEffortPull reconciles today's remote changes into the store right before
+// a local edit (`add`/`mod`), so the edit is judged against what Toggl holds
+// now: an entry added in the web app counts toward `add`'s overlap guard and
+// `mod`'s per-day numbering, and one changed there is not clobbered by a stale
+// local copy on the push that follows. It is the same pull a bare `tg pull`
+// runs (every project, entries modified since the start of today, no --force),
+// so dirty local entries still win under last-writer-wins.
+//
+// Like bestEffortPush it never blocks the edit: offline it is skipped, and a
+// failure is reported as a warning while the command goes on against the local
+// store as it stands.
+func (e *cmdEnv) bestEffortPull() {
+	if e.offline() {
+		return
+	}
+	if _, err := togglsync.Pull(e.ctx, e.st, e.c, nil, startOfDay(e.now, e.loc), e.now, false); err != nil {
+		fmt.Fprintf(e.w, "warning: could not pull from Toggl: %v\n", err)
+	}
+}
+
 // workspaceFor decides which workspace a newly created entry belongs to: the
 // configured one when tg is authenticated, otherwise the workspace of the task
 // the entry is filed under, which the local catalog knows because every cached

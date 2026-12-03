@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -4043,6 +4044,67 @@ func TestPullProjectScope(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBestEffortPull covers the pull `add` and `mod` run before editing: it
+// reconciles every project's entries modified since the start of today without
+// output, a failing pull only warns (the edit goes on against the local store),
+// and offline nothing is attempted at all.
+func TestBestEffortPull(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+
+	t.Run("pulls today's changes quietly", func(t *testing.T) {
+		t.Parallel()
+		s := newStore(t)
+		seedCatalog(t, s)
+		var since string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			since = r.URL.Query().Get("since")
+			w.Write([]byte(pullEntriesJSON))
+		}))
+		defer srv.Close()
+		c := api.New("tok", api.WithBaseURL(srv.URL), api.WithHTTPClient(srv.Client()))
+
+		var buf bytes.Buffer
+		env(&buf, s, c, now, time.UTC).bestEffortPull()
+		if buf.Len() != 0 {
+			t.Errorf("output = %q, want nothing", buf.String())
+		}
+		if want := strconv.FormatInt(startOfDay(now, time.UTC).Unix(), 10); since != want {
+			t.Errorf("since = %q, want %q (start of today)", since, want)
+		}
+		for _, id := range []int64{1, 2} {
+			if mustEntryByRemoteID(t, s, id) == nil {
+				t.Errorf("entry %d should have been pulled", id)
+			}
+		}
+	})
+
+	t.Run("failure warns", func(t *testing.T) {
+		t.Parallel()
+		s := newStore(t)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+		c := api.New("tok", api.WithBaseURL(srv.URL), api.WithHTTPClient(srv.Client()))
+
+		var buf bytes.Buffer
+		env(&buf, s, c, now, time.UTC).bestEffortPull()
+		if !strings.Contains(buf.String(), "warning: could not pull from Toggl") {
+			t.Errorf("output = %q, want a pull warning", buf.String())
+		}
+	})
+
+	t.Run("offline skips", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		unauthenticatedEnv(&buf, newStore(t), now, time.UTC).bestEffortPull()
+		if buf.Len() != 0 {
+			t.Errorf("output = %q, want nothing offline", buf.String())
+		}
+	})
 }
 
 // TestPullIgnoresProjectEnv verifies `tg pull` reconciles entries from EVERY
