@@ -188,7 +188,12 @@ func runDel(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return withEnv(ctx, func(env *cmdEnv) error { return cmdDel(env, ref) })
+	return withEnv(ctx, func(env *cmdEnv) error {
+		// Pulled first so the number addresses Toggl's current state (see
+		// bestEffortPull).
+		env.bestEffortPull()
+		return cmdDel(env, ref)
+	})
 }
 
 func runCut(ctx context.Context, args []string) error {
@@ -207,7 +212,12 @@ func runCut(ctx context.Context, args []string) error {
 	default:
 		return errors.New("usage: tg cut [entry-number]")
 	}
-	return withEnv(ctx, func(env *cmdEnv) error { return cmdCut(env, ref) })
+	return withEnv(ctx, func(env *cmdEnv) error {
+		// Pulled first so the entry (numbered or last) is resolved against
+		// Toggl's current state (see bestEffortPull).
+		env.bestEffortPull()
+		return cmdCut(env, ref)
+	})
 }
 
 func runCurrent(ctx context.Context, args []string) error {
@@ -1172,7 +1182,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "      `--first`) takes the first candidate instead, which is how two")
 	fmt.Fprintln(w, "      tasks sharing a name in different projects are told apart.")
 	fmt.Fprintln(w, "sync: run `tg pull` then `tg push` for correct last-writer-wins;")
-	fmt.Fprintln(w, "      `add` and `mod` pull today's changes first and push after.")
+	fmt.Fprintln(w, "      `add`/`mod`/`del`/`cut` pull today's changes first, push after.")
 	fmt.Fprintln(w, "env:  TOGGL_PROJECT_ID scopes `add`/`tasks`/`grep`/`update` to one project")
 	fmt.Fprintln(w, "      (and sets the project on entries created by `add`). When it is")
 	fmt.Fprintln(w, "      unset, the project stored by `tg default` scopes them instead;")

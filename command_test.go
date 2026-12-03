@@ -4046,7 +4046,7 @@ func TestPullProjectScope(t *testing.T) {
 	}
 }
 
-// TestBestEffortPull covers the pull `add` and `mod` run before editing: it
+// TestBestEffortPull covers the pull `add`/`mod`/`del`/`cut` run before editing: it
 // reconciles every project's entries modified since the start of today without
 // output, a failing pull only warns (the edit goes on against the local store),
 // and offline nothing is attempted at all.
